@@ -53,13 +53,13 @@ DiffRow.__index = DiffRow
 ---| aviary.hawk.snapshot.row.DiffRow
 
 ---@class aviary.hawk.snapshot.row
----@field revision fun(label: string, root: string): aviary.hawk.snapshot.row.RevisionRow Create an empty revision draft for the given repository.
+---@field revision fun(label: string, root: string): aviary.hawk.snapshot.row.RevisionRow Create an empty draft for a revision or `::index`.
 ---@field choice fun(label: string, choices: string[], value: string): aviary.hawk.snapshot.row.MetaRow Create a choice draft with the given current value.
 ---@field diff fun(entry: aviary.hawk.git.Entry): aviary.hawk.snapshot.row.DiffRow Take ownership of one Git entry and convert it into a change row in place.
 local M = {}
 
 local LABEL_HIGHLIGHTS = { "@markup.italic", "Title" }
-local REVISION_PLACEHOLDER = "Git revision (e.g. HEAD~1)"
+local REVISION_PLACEHOLDER = "Git revision or ::index"
 local STATUS_HL = {
   A = "Added",
   C = "Added",

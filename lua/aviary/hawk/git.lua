@@ -2,6 +2,10 @@
 --- fixed repository root. Results are owned data, never command output records.
 --- Queries may suspend in the owning flow and return complete data or raise.
 --- Flow cancellation abandons pending queries.
+--- A comparison endpoint is a Git revision or the literal `::index`.
+--- With different endpoints, merge-base requires a revision on the left.
+--- It uses HEAD for a right-hand index when finding the ancestor. Comparing
+--- the index to itself is an empty comparison in either style.
 local Async = require("aviary.shared.async")
 
 ---@class aviary.hawk.git.Entry
@@ -20,11 +24,11 @@ local Async = require("aviary.shared.async")
 ---@field new string complete right bytes. Empty when the new side is absent.
 
 ---@class aviary.hawk.git.Error
----@field message string Git stderr, or an exit status when stderr is empty
+---@field message string diagnostic for a failed comparison
 
 ---@class aviary.hawk.git
----@field Error table metatable of a failed comparison command
----@field diff fun(ctx: AsyncContext, root: string, old: string, new: string, merge_base?: boolean): aviary.hawk.git.Entry[] sorted metadata captured from the two revisions or, when merge_base is true, from their common ancestor to new
+---@field Error table metatable for a failed comparison
+---@field diff fun(ctx: AsyncContext, root: string, old: string, new: string, merge_base?: boolean): aviary.hawk.git.Entry[] Return the sorted changes captured for the comparison.
 ---@field versions fun(ctx: AsyncContext, root: string, old_oid?: string, new_oid?: string): aviary.hawk.git.Versions Read captured blobs concurrently.
 local M = {
   Error = {
@@ -48,7 +52,7 @@ local function blob(oid)
 end
 
 --- --raw and --numstat share one Git invocation and use NUL-delimited paths.
---- Blob IDs preserve the compared contents when refs move later.
+--- Blob IDs preserve the compared contents when refs or the index change later.
 ---@param root string
 ---@param output string
 ---@return aviary.hawk.git.Entry[]
@@ -66,6 +70,9 @@ local function parse(root, output)
         error("invalid Git raw record", 0)
       end
       local path, old_path = assert(tokens()), nil
+      if status == "U" then
+        error(setmetatable({ message = ("unmerged index entry: %q"):format(path) }, M.Error), 0)
+      end
       if status == "R" or status == "C" then
         old_path, path = path, assert(tokens())
       end
@@ -120,8 +127,26 @@ local function stdout(ctx, root, command)
 end
 
 function M.diff(ctx, root, old, new, merge_base)
-  local revisions = merge_base and { old .. "..." .. new } or { old, new }
-  revisions[#revisions + 1] = "--"
+  local args
+  if old == "::index" then
+    if new == "::index" then
+      return {}
+    end
+    if merge_base then
+      error(setmetatable({ message = "merge-base requires a Git revision for old" }, M.Error), 0)
+    end
+    args = { "--cached", "-R", "--end-of-options", new, "--" }
+  elseif new == "::index" then
+    args = { "--cached" }
+    if merge_base then
+      args[#args + 1] = "--merge-base"
+    end
+    vim.list_extend(args, { "--end-of-options", old, "--" })
+  elseif merge_base then
+    args = { "--end-of-options", old .. "..." .. new, "--" }
+  else
+    args = { "--end-of-options", old, new, "--" }
+  end
   local command = git(
     "diff",
     "--no-ext-diff",
@@ -133,8 +158,7 @@ function M.diff(ctx, root, old, new, merge_base)
     "--numstat",
     "--no-abbrev",
     "-z",
-    "--end-of-options",
-    unpack(revisions)
+    unpack(args)
   )
   return parse(root, stdout(ctx, root, command))
 end

@@ -131,6 +131,36 @@ describe("Review transactional lifetime", function()
     end)
   end)
 
+  it("lets an in-flight preview finish across an index self-comparison", function()
+    local tab = h.open()
+    h.edit_input(2, "::index")
+    h.edit_input(3, "::index")
+    local job, stopped
+    override(vim.fn, "jobstart", function(_, opts)
+      job = opts
+      return 123
+    end, function()
+      override(vim.fn, "jobstop", function(jid)
+        stopped = jid
+        return 1
+      end, function()
+        override(Git, "versions", function(ctx)
+          Async({ "body" }):run(ctx):wait()
+          return { old = "late", new = "late" }
+        end, function()
+          Row.diff(entry()):jump(tab)
+          override(Git, "diff", diff, function()
+            tab:refresh()
+          end)
+          assert.is_nil(stopped)
+          job.on_exit(123, 0)
+          assert.are.same({ "late" }, h.lines(tab.new_buf))
+          assert.are.same({}, notes)
+        end)
+      end)
+    end)
+  end)
+
   it("uses the two rename paths for names and filetypes and starts previews at the first change", function()
     local tab, bottom = h.open()
     local selected = Row.diff({

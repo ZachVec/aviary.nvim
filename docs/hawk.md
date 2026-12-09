@@ -21,38 +21,45 @@ leaves the current tab in place.
 The bottom buffer starts with a `style` row set to `direct`, followed by empty
 `old` and `new` inputs and the change list.
 
-The `hawk` action opens `vim.ui.input()` on a revision row, `vim.ui.select()` on
+The `hawk` action opens `vim.ui.input()` on an endpoint row, `vim.ui.select()` on
 the `style` row, and opens a preview on a change row. Enter invokes this action
-by default. The revision input starts with the current draft, and the style
+by default. The endpoint input starts with the current draft, and the style
 selector marks the current value as `[current]`. Confirming applies the value to
-the row that opened the prompt. An empty or whitespace-only revision input clears
+the row that opened the prompt. An empty or whitespace-only endpoint input clears
 the value. Cancelling preserves the draft.
 
-Each revision row accepts a Git revision such as a branch, tag, commit SHA or
-`HEAD~2`. Git resolves both revisions on each refresh, including `HEAD` in a
-detached worktree. An unborn `HEAD` causes a Git error when the comparison uses
-it. The `style` row accepts `direct` or `merge-base`; it starts at `direct`.
+Both endpoint rows accept a Git revision such as a branch, tag, commit SHA or
+`HEAD~2`, as well as `::index` for the staging area. Each refresh resolves revisions
+and reads the current index as needed. `HEAD` works in a detached worktree, and an
+unborn `HEAD` causes a Git error when the comparison uses it. If a comparison
+reads the index and finds an unmerged path, it reports an error.
 
 | Key | Action |
 | --- | --- |
 | Enter | Run `hawk` on the current row |
-| `r` | Refresh the list using both revision drafts and the selected style |
+| `r` | Refresh the list using both endpoint drafts and the selected style |
 | `x` | Run `toggle_check` on the current change |
 | `X` | Run `toggle_all` on the change list |
 | `q` | Close Review |
 
 The `old` and `new` inputs must have a value for the refresh to run; an empty
 `style` also skips the refresh. Edits, repository changes and moving between
-tabs leave the list as shown until the next manual refresh. A failed Git query
-displays Git's diagnostic and leaves the drafts, last list and previews
-available. Fix the draft and press `r` again.
+tabs leave the list as shown until the next manual refresh. A failed comparison
+displays a diagnostic and leaves the drafts, last list and previews available.
+Fix the inputs or repository state and press `r` again.
 
-The `direct` style compares `old` with `new` (`git diff old new`). The
-`merge-base` style compares their common ancestor with `new`
-(`git diff old...new`). For example, `main → HEAD` in `merge-base` style shows
-changes from the branch's fork point. Unrelated histories report a Git error.
-Changing the `style` row leaves both revision drafts, the list and the title in
-place. Press `r` to run the comparison with the selected style.
+The `direct` style compares `old` with `new`. Either side can be `::index`.
+For example, `HEAD → ::index` shows the changes staged for the next commit.
+
+The `merge-base` style compares the common ancestor of the two revisions with
+`new`. When `new` is `::index`, Git finds the common ancestor of `old` and
+`HEAD` and compares it with the index. For example, `main → ::index` shows the
+net changes since the common ancestor with `main`, including staged changes.
+`old` must be a revision when the endpoints differ. Unrelated histories report
+a Git error.
+
+Comparing `::index` with itself in either style produces an empty change list.
+Changing the style updates its draft. Press `r` to apply it.
 
 The initial list title is `Review #{id}`. After a successful comparison it
 includes `old` and `new`. The `style` row shows a fixed icon before its label.
@@ -74,9 +81,9 @@ start unread. The first refresh starts every entry unread.
 `hawk` on a change loads the selected file into the readonly `old` and `new`
 windows and keeps the focus in the list. Both previews open at the first change
 and use the blobs captured at refresh. `]c` and `[c` move between changes in
-either preview. Refresh leaves the displayed previews in place. Binary and
-submodule entries show a description in each pane. Selecting another item or
-closing the tab cancels pending preview reads.
+either preview. An open preview uses its captured blobs across list refreshes.
+Binary and submodule entries show a description in each pane. Selecting another
+item or closing the tab cancels pending preview reads.
 
 Preview buffer names use the tab ID and side, as in `2:old/lua/main.lua` and
 `2:new/lua/main.lua`. Renames use the original path on the left and the new path
@@ -125,9 +132,8 @@ the prompt opened while that row still belongs to the open Tab.
 | `row:toggle_check()` | Toggle a diff row's read mark. Follow with `tab:render(lnum - 1, lnum)` to redraw that row. |
 | `row:jump(tab)` | Preview a diff row |
 | `tab:render(first, last)` | Redraw a zero-based half-open range of list lines. Use `-1` for the end of the list. |
-| `tab:refresh()` | Refresh the comparison using both revision drafts and the selected style |
+| `tab:refresh()` | Refresh the comparison using both endpoint drafts and the selected style |
 | `tab:close()` | Close the Review |
-| `tab:to(mode)` | Reserved for future snapshot switching. Currently raises a `not implemented` error. |
 
 The `style` row is a metadata row with the choices `direct` and `merge-base`.
 For example, add an action that shows the selected path.
@@ -153,8 +159,8 @@ require("aviary").setup({
 ### Revision picker
 
 The default action accepts any Git revision. Bind an additional action to pick a
-branch or tag with your picker; the input remains available for expressions such
-as `HEAD~2`. The action only acts on revision rows.
+branch or tag with your picker. The default input accepts expressions such as
+`HEAD~2` and the literal `::index`. Endpoint rows use the `revision` input kind.
 
 ```lua
 require("aviary").setup({
@@ -197,7 +203,7 @@ The former `common` and `review` configuration sections are replaced by
 use `aviary.hawk.show()` without arguments, replacing the root `review()` action.
 The input fields replace the old version picker and its `b`, `B`, `f` and `F` bindings.
 The `style` row replaces the old `t` toggle; select it with Enter and press `r`.
-The former `merge` style value is now `merge-base`. `tab:to` is reserved and raises.
+The former `merge` style value is now `merge-base`.
 
 There is no custom highlight configuration. The former comments feature and
 `hawk.comments` options have been removed.

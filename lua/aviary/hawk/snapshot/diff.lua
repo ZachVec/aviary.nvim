@@ -17,11 +17,6 @@ function DiffSnapshot:init()
   return self
 end
 
----@param _ string requested mode; reserved until snapshot switching is implemented
-function DiffSnapshot:to(_)
-  error("aviary.hawk: snapshot switching is not implemented", 0)
-end
-
 function DiffSnapshot:refresh(ctx)
   local style = self.style_row.value
   local old, new = self.old_row.value, self.new_row.value
