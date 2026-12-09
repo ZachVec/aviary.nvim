@@ -48,9 +48,9 @@ describe("Review Git object comparisons", function()
     end
   end)
 
-  local function read(old, new)
+  local function read(old, new, merge_base)
     return await(function(ctx)
-      return Git.diff(ctx, dir, old or base, new or "HEAD")
+      return Git.diff(ctx, dir, old or base, new or "HEAD", merge_base)
     end)
   end
 
@@ -95,6 +95,34 @@ describe("Review Git object comparisons", function()
     assert.are.equal("[ ] A z line .txt +1 -0", Row.diff(entries[2]):render(label_ns, value_ns).text)
   end)
 
+  it("reverses file status, counts and preview blobs when the index is on the left", function()
+    h.write(dir, "a.txt", { "staged", "second line" })
+    h.write(dir, "c.txt", { "added" })
+    h.git(dir, { "add", "a.txt", "c.txt" })
+    local entries = assert(read("::index", "HEAD"))
+    assert.are.same({ "a.txt", "c.txt" }, paths(entries))
+    assert.are.equal("[ ] M a.txt +1 -2", Row.diff(entries[1]):render(label_ns, value_ns).text)
+    assert.are.equal("[ ] D c.txt +0 -1", Row.diff(entries[2]):render(label_ns, value_ns).text)
+    assert.are.same({ old = "staged\nsecond line\n", new = "before\n" }, text(entries[1]))
+    local result, reason = read("::index", "HEAD", true)
+    assert.is_nil(result)
+    assert.matches("merge%-base requires a Git revision for old", assert(reason))
+  end)
+
+  it("reports an unmerged index path as a comparison failure", function()
+    h.git(dir, { "checkout", "-qb", "side" })
+    h.write(dir, "a.txt", { "side" })
+    h.commit(dir)
+    h.git(dir, { "checkout", "-q", "main" })
+    h.write(dir, "a.txt", { "main" })
+    h.commit(dir)
+    local merge = vim.system({ "git", "merge", "side" }, { cwd = dir }):wait()
+    assert.are.equal(1, merge.code)
+    local entries, reason = read("HEAD", "::index")
+    assert.is_nil(entries)
+    assert.matches('unmerged index entry: "a%.txt"', assert(reason))
+  end)
+
   it("compares the requested revisions directly or from their merge base", function()
     h.git(dir, { "checkout", "-qb", "side" })
     h.write(dir, "side.txt", { "side" })
@@ -125,6 +153,19 @@ describe("Review Git object comparisons", function()
     end)
     assert.are.same({ "merge-base", "side", "main", "[ ] A main.txt +1 -0" }, h.lines(tab.bufnr))
     assert.matches("^Review #%d+: side", vim.fn.bufname(tab.bufnr))
+
+    h.edit_input(3, "::index")
+    h.press("r")
+    h.wait_for(function()
+      return #h.lines(tab.bufnr) == 5
+    end)
+    assert.are.same({
+      "merge-base",
+      "side",
+      "::index",
+      "[ ] A main.txt +1 -0",
+      "[ ] A stage-only.txt +1 -0",
+    }, h.lines(tab.bufnr))
   end)
 
   it("retains both rename paths and describes their byte highlight ranges", function()

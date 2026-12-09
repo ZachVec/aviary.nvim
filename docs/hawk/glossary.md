@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | Review | A tab for comparing Git versions in a fixed worktree. | |
 | Snapshot | The comparison for one Review tab, including its input rows, latest change rows and title. | |
-| Style | The comparison rule: `direct` compares `old` with `new`; `merge-base` compares their common ancestor with `new`. | mode |
-| Mode | The snapshot implementation kind. Only `diff` exists now. | style |
+| Style | The rule that chooses the baseline for a comparison. | mode |
+| Endpoint | One side of a comparison, given by a Git revision or `::index` for the worktree's staging area. | |
 | Metadata row | An input row that holds a draft value for the comparison. | |
 | Diff row | A file change with captured Git metadata and blob IDs for preview. | |
 | Read mark | The `[ ]`/`[x]` state of a diff row. A refresh keeps it for an unchanged change. | |

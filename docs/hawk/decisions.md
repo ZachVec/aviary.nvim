@@ -15,19 +15,11 @@ Metadata rows hold drafts. A successful Git query updates the comparison and
 its title, so users can correct an invalid draft while seeing the last successful
 result.
 
-## Direct and merge-base share one Snapshot implementation
+## Direct and merge-base share one Snapshot
 
-Both styles compare two revisions and differ only in whether the left side is
-`old` or their common ancestor. One diff Snapshot with a style row avoids
-duplicate construction and instance switching while the interface and factory
-still allow other snapshot modes later.
-
-## Snapshot switching is reserved
-
-The `to` interface remains for future snapshot modes, but `new` currently
-constructs only the default diff Snapshot and `to` raises. Styles change through
-their metadata row and the next refresh, so no second switching path exists until
-another mode needs one.
+Both styles use the same endpoint draft rows and produce the same change and
+preview data. Keeping the style as a draft lets users change the baseline rule
+with the same edit and refresh workflow as changing an endpoint.
 
 ## Construction and closure have separate scopes
 
@@ -45,7 +37,7 @@ inspect the represented versions.
 ## Capture file versions at comparison time
 
 A change row keeps the blob IDs captured by the comparison. Preview continues
-to show the selected versions when Git refs move.
+to show the selected versions when Git refs or the index change.
 
 ## Read marks follow the captured change
 

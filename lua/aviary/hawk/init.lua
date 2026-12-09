@@ -20,9 +20,8 @@ local M = {}
 ---@field close fun(self: self) End an open Review. Stop pending reads immediately and schedule native resource cleanup.
 ---@field current fun(self: self): aviary.hawk.snapshot.row.Row, integer Borrow the selected row and its one-based buffer line from an open Tab.
 ---@field changes fun(self: self): fun(): integer?, aviary.hawk.snapshot.row.DiffRow? Borrow the current change rows and their one-based buffer lines for one iteration. Metadata rows are omitted and the row array is not exposed.
----@field refresh fun(self: self) Refresh the current comparison using its drafts and redraw the change list.
+---@field refresh fun(self: self) Refresh the comparison using its drafts and update the list buffer and its name.
 ---@field render fun(self: self, first: integer, last: integer) Draw the current snapshot over a zero-based half-open line range. Use -1 for the end of the list.
----@field to fun(self: self, mode: string) Reserved for future snapshot switching; currently raises a "not implemented" error.
 ---@field bufnr integer owned list buffer
 ---@field private snapshot aviary.hawk.snapshot.Snapshot
 ---@field tabpage integer stable Neovim tabpage handle
@@ -114,10 +113,6 @@ function Tab:refresh()
     end
     self.cancel_list = cancel
   end
-end
-
-function Tab:to(mode)
-  self.snapshot:to(mode)
 end
 
 function Tab:close()

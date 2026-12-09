@@ -70,13 +70,6 @@ describe("Hawk Review UI", function()
     assert.matches("HEAD~1", vim.fn.bufname(tab.bufnr))
   end)
 
-  it("keeps the reserved to interface raising", function()
-    local tab = h.open()
-    assert.has_error(function()
-      tab:to("worktree")
-    end, "aviary.hawk: snapshot switching is not implemented")
-  end)
-
   it("selects the comparison style through the style row", function()
     local queries, finished = 0, 0
     Git.diff = function(...)
@@ -163,20 +156,17 @@ describe("Hawk Review UI", function()
     h.wait_for(function()
       return h.lines(tab.new_buf)[1] == "new"
     end)
-    for _, value in ipairs({ "::index", "::worktree" }) do
-      local previous = #notes
-      h.edit_input(3, value)
-      h.press("r")
-      h.wait_for(function()
-        return #notes > previous
-      end)
-      assert.are.equal(vim.log.levels.ERROR, notes[#notes].level)
-      assert.is_truthy(notes[#notes].message:find(value, 1, true))
-      assert.is_nil(notes[#notes].message:find("stack traceback", 1, true))
-      assert.are.same({ "direct", "HEAD~1", value, "[ ] M a.txt +1 -1" }, h.lines(tab.bufnr))
-      assert.are.equal(title, vim.fn.bufname(tab.bufnr))
-      assert.are.same({ "new" }, h.lines(tab.new_buf))
-    end
+    h.edit_input(3, "::worktree")
+    h.press("r")
+    h.wait_for(function()
+      return #notes == 1
+    end)
+    assert.are.equal(vim.log.levels.ERROR, notes[1].level)
+    assert.is_truthy(notes[1].message:find("::worktree", 1, true))
+    assert.is_nil(notes[1].message:find("stack traceback", 1, true))
+    assert.are.same({ "direct", "HEAD~1", "::worktree", "[ ] M a.txt +1 -1" }, h.lines(tab.bufnr))
+    assert.are.equal(title, vim.fn.bufname(tab.bufnr))
+    assert.are.same({ "new" }, h.lines(tab.new_buf))
 
     h.edit_input(3, "HEAD~1")
     h.press("r")
@@ -185,6 +175,69 @@ describe("Hawk Review UI", function()
     end)
     assert.are.same({ "direct", "HEAD~1", "HEAD~1" }, h.lines(tab.bufnr))
     assert.are.same({ "new" }, h.lines(tab.new_buf))
+  end)
+
+  it("previews the staged version captured at refresh and resets the mark when staged content changes", function()
+    h.write(dir, "a.txt", { "staged", "second line" })
+    h.git(dir, { "add", "a.txt" })
+    h.write(dir, "a.txt", { "unstaged" })
+    h.write(dir, "untracked.txt", { "untracked" })
+
+    local tab = h.open()
+    h.edit_input(2, "HEAD")
+    h.edit_input(3, "::index")
+    h.press("r")
+    h.wait_for(function()
+      return api.nvim_buf_line_count(tab.bufnr) == 4
+    end)
+    assert.are.same({ "direct", "HEAD", "::index", "[ ] M a.txt +2 -1" }, h.lines(tab.bufnr))
+    h.git(dir, { "add", "a.txt" })
+    api.nvim_win_set_cursor(0, { 4, 0 })
+    h.press("<CR>")
+    h.wait_for(function()
+      return h.lines(tab.new_buf)[1] == "staged"
+    end)
+    assert.are.same({ "new" }, h.lines(tab.old_buf))
+    assert.are.same({ "staged", "second line" }, h.lines(tab.new_buf))
+
+    h.press("x")
+    assert.are.equal("[x] M a.txt +2 -1", h.lines(tab.bufnr)[4])
+    h.press("r")
+    h.wait_for(function()
+      return h.lines(tab.bufnr)[4] == "[ ] M a.txt +1 -1"
+    end)
+    assert.are.same({ "staged", "second line" }, h.lines(tab.new_buf))
+    assert.are.same({}, notes)
+  end)
+
+  it("leaves the previews in place when two index endpoints produce an empty list", function()
+    for _, style in ipairs({ "direct", "merge-base" }) do
+      local tab = h.open()
+      h.select_input(1, style)
+      h.edit_input(2, "HEAD~1")
+      h.edit_input(3, "HEAD")
+      h.press("r")
+      h.wait_for(function()
+        return api.nvim_buf_line_count(tab.bufnr) == 4
+      end)
+      api.nvim_win_set_cursor(0, { 4, 0 })
+      h.press("<CR>")
+      h.wait_for(function()
+        return h.lines(tab.new_buf)[1] == "new"
+      end)
+      local old_name, new_name = api.nvim_buf_get_name(tab.old_buf), api.nvim_buf_get_name(tab.new_buf)
+
+      h.edit_input(2, "::index")
+      h.edit_input(3, "::index")
+      h.press("r")
+      assert.are.same({ style, "::index", "::index" }, h.lines(tab.bufnr))
+      assert.matches("::index   ::index$", vim.fn.bufname(tab.bufnr))
+      assert.are.same({ "old" }, h.lines(tab.old_buf))
+      assert.are.same({ "new" }, h.lines(tab.new_buf))
+      assert.are.equal(old_name, api.nvim_buf_get_name(tab.old_buf))
+      assert.are.equal(new_name, api.nvim_buf_get_name(tab.new_buf))
+    end
+    assert.are.same({}, notes)
   end)
 
   it("opens previews at the first change", function()

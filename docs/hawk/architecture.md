@@ -5,23 +5,23 @@ flowchart TD
   Hawk["aviary.hawk.show"] --> Path["shared.path.git resolves the worktree"]
   Hawk --> Tab["Tab owns the layout and query flows"]
   Tab --> |refresh| Snapshot["Snapshot owns ordered rows and the title"]
-  Snapshot --> |"query both revisions"| Git["aviary.hawk.git"]
+  Snapshot --> |"query the comparison"| Git["aviary.hawk.git"]
   Snapshot --> |"metadata followed by changes"| Row["Row describes list content"]
   Tab --> |"draw a range"| Row
   Row --> |"preview captured blobs"| Git
 ```
 
 The [Hawk entry](../../lua/aviary/hawk/init.lua) resolves the opening worktree
-and constructs the Tab with the default diff Snapshot. Each Tab owns its
+and constructs the Tab with its Snapshot. Each Tab owns its
 Snapshot, three windows and buffers, and both query cancellations. The Snapshot
 holds the fixed worktree root. [Configuration](../../lua/aviary/hawk/config.lua)
 supplies the actions each Tab binds at construction.
 
 ## Comparing and previewing
 
-Each bottom buffer line maps to one row of the active
-[Snapshot](../../lua/aviary/hawk/snapshot/init.lua). The diff implementation's
-metadata rows hold the `style`, `old` and `new` drafts. The default action
+Each bottom buffer line maps to one row of the
+[Snapshot](../../lua/aviary/hawk/snapshot/init.lua). Metadata rows hold the
+`style`, `old` and `new` drafts. The default action
 captures the selected row before opening the prompt or choice list. Confirmation
 updates that row and asks the Tab to redraw it.
 [Rows](../../lua/aviary/hawk/snapshot/row.lua) supply text and extmark
@@ -31,13 +31,11 @@ the Tab to redraw that line.
 
 On refresh the Snapshot captures the drafts, queries the
 [Git module](../../lua/aviary/hawk/git.lua), and replaces its change rows and
-title after a successful query. Read marks survive the replacement for entries
-whose captured identity is unchanged; changed and new entries start unread. The
-`merge-base` style issues one three-dot diff
-from the common ancestor to `new`. The Tab redraws the change range. A Git error
-leaves the last result in place. Changing the `style` row only updates a draft;
-the Tab never installs a new Snapshot while a Review is open. Snapshot switching
-remains reserved in the interface and currently raises.
+title after a successful comparison. The Git module maps the endpoints and
+style to one diff invocation, capturing file status, counts and blob IDs together.
+Read marks survive the replacement for entries whose captured identity is
+unchanged. The Tab redraws the change range. A comparison that fails leaves the
+last result in place.
 
 On a change row, Enter starts a preview using the captured blob IDs. Git starts
 both blob reads before awaiting either. The row writes the results or the
